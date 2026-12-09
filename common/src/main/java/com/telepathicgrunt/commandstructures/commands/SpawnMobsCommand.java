@@ -1,20 +1,21 @@
 package com.telepathicgrunt.commandstructures.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.LiteralCommandNode;
-import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.arguments.coordinates.Coordinates;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.commands.arguments.coordinates.WorldCoordinate;
 import net.minecraft.commands.arguments.coordinates.WorldCoordinates;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -52,9 +53,9 @@ public class SpawnMobsCommand {
         String livingentitiesArg = "livingentities";
 
         LiteralCommandNode<CommandSourceStack> source = dispatcher.register(Commands.literal(commandString)
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                .then(Commands.argument(rlArg, StringArgumentType.string())
-                .suggests((ctx, sb) -> SharedSuggestionProvider.suggest(namespaceSuggestions(ctx), sb))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                .then(Commands.argument(rlArg, StringArgument.string())
+                .suggests(SuggestionProviders.serverOnly((_, ctx, sb) -> SuggestionContext.suggest(namespaceSuggestions(ctx), sb)))
                 .executes(cs -> {
                     WorldCoordinates worldCoordinates = new WorldCoordinates(
                             new WorldCoordinate(false, cs.getSource().getPosition().x()),
@@ -69,12 +70,12 @@ public class SpawnMobsCommand {
                     spawnMobs(cs.getArgument(rlArg, String.class), Vec3Argument.getCoordinates(cs, locationArg), 13, false, cs);
                     return 1;
                 })
-                .then(Commands.argument(rowlengthArg, IntegerArgumentType.integer())
+                .then(Commands.argument(rowlengthArg, IntegerArgument.integer())
                 .executes(cs -> {
                     spawnMobs(cs.getArgument(rlArg, String.class), Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(rowlengthArg, Integer.class), false, cs);
                     return 1;
                 })
-                .then(Commands.argument(livingentitiesArg, BoolArgumentType.bool())
+                .then(Commands.argument(livingentitiesArg, BooleanArgument.bool())
                 .executes(cs -> {
                     spawnMobs(cs.getArgument(rlArg, String.class), Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(rowlengthArg, Integer.class), cs.getArgument(livingentitiesArg, Boolean.class), cs);
                     return 1;
@@ -84,8 +85,8 @@ public class SpawnMobsCommand {
         dispatcher.register(Commands.literal(commandString).redirect(source));
     }
 
-    private static Set<String> namespaceSuggestions(CommandContext<CommandSourceStack> cs) {
-        if(currentMinecraftServer == cs.getSource().getServer()) {
+    private static Set<String> namespaceSuggestions(CommandContext<? extends SuggestionContext> cs) {
+        if(currentMinecraftServer == cs.getSource().server()) {
             return cachedSuggestion;
         }
 
@@ -96,7 +97,7 @@ public class SpawnMobsCommand {
             }
         });
 
-        currentMinecraftServer = cs.getSource().getServer();
+        currentMinecraftServer = cs.getSource().server();
         cachedSuggestion = modidStrings;
         return modidStrings;
     }

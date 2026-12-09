@@ -1,26 +1,27 @@
 package com.telepathicgrunt.commandstructures.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.telepathicgrunt.commandstructures.CommandStructuresMain;
 import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.blocks.BlockStateArgument;
 import net.minecraft.commands.arguments.coordinates.Coordinates;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.commands.arguments.coordinates.WorldCoordinate;
 import net.minecraft.commands.arguments.coordinates.WorldCoordinates;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
@@ -35,7 +36,6 @@ import net.minecraft.world.level.block.entity.StructureBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.StructureMode;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 
@@ -60,9 +60,9 @@ public class SpawnPiecesCommand {
         String spacingArg = "spacing";
 
         LiteralCommandNode<CommandSourceStack> source = dispatcher.register(Commands.literal(commandString)
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.argument(rlArg, IdentifierArgument.id())
-                .suggests((ctx, sb) -> SharedSuggestionProvider.suggestResource(templatePathsSuggestions(ctx), sb))
+                .suggests(SuggestionProviders.serverOnly((_, ctx, sb) -> SuggestionContext.suggestResource(templatePathsSuggestions(ctx), sb)))
                 .executes(cs -> {
                     WorldCoordinates worldCoordinates = new WorldCoordinates(
                             new WorldCoordinate(false, cs.getSource().getPosition().x()),
@@ -77,27 +77,27 @@ public class SpawnPiecesCommand {
                     spawnPieces(cs.getArgument(rlArg, Identifier.class), Vec3Argument.getCoordinates(cs, locationArg), false, Blocks.BARRIER.defaultBlockState(), Blocks.AIR.defaultBlockState(), 13, -1, cs);
                     return 1;
                 })
-                .then(Commands.argument(savepieceArg, BoolArgumentType.bool())
+                .then(Commands.argument(savepieceArg, BooleanArgument.bool())
                 .executes(cs -> {
                     spawnPieces(cs.getArgument(rlArg, Identifier.class), Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(savepieceArg, boolean.class), Blocks.BARRIER.defaultBlockState(), Blocks.AIR.defaultBlockState(), 13, -1, cs);
                     return 1;
                 })
-                .then(Commands.argument(floorblockArg, BlockStateArgument.block(buildContext))
+                .then(Commands.argument(floorblockArg, BlockStateArgument.block())
                 .executes(cs -> {
                     spawnPieces(cs.getArgument(rlArg, Identifier.class), Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(savepieceArg, boolean.class), BlockStateArgument.getBlock(cs, floorblockArg).getState(), Blocks.AIR.defaultBlockState(), 13, -1, cs);
                     return 1;
                 })
-                .then(Commands.argument(fillerblockArg, BlockStateArgument.block(buildContext))
+                .then(Commands.argument(fillerblockArg, BlockStateArgument.block())
                 .executes(cs -> {
                     spawnPieces(cs.getArgument(rlArg, Identifier.class), Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(savepieceArg, boolean.class), BlockStateArgument.getBlock(cs, floorblockArg).getState(), BlockStateArgument.getBlock(cs, fillerblockArg).getState(), 13, -1, cs);
                     return 1;
                 })
-                .then(Commands.argument(rowlengthArg, IntegerArgumentType.integer())
+                .then(Commands.argument(rowlengthArg, IntegerArgument.integer())
                 .executes(cs -> {
                     spawnPieces(cs.getArgument(rlArg, Identifier.class), Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(savepieceArg, boolean.class), BlockStateArgument.getBlock(cs, floorblockArg).getState(), BlockStateArgument.getBlock(cs, fillerblockArg).getState(), cs.getArgument(rowlengthArg, Integer.class), -1, cs);
                     return 1;
                 })
-                .then(Commands.argument(spacingArg, IntegerArgumentType.integer())
+                .then(Commands.argument(spacingArg, IntegerArgument.integer())
                 .executes(cs -> {
                     spawnPieces(cs.getArgument(rlArg, Identifier.class), Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(savepieceArg, boolean.class), BlockStateArgument.getBlock(cs, floorblockArg).getState(), BlockStateArgument.getBlock(cs, fillerblockArg).getState(), cs.getArgument(rowlengthArg, Integer.class), cs.getArgument(spacingArg, Integer.class), cs);
                     return 1;
@@ -107,12 +107,12 @@ public class SpawnPiecesCommand {
         dispatcher.register(Commands.literal(commandString).redirect(source));
     }
 
-    private static Set<Identifier> templatePathsSuggestions(CommandContext<CommandSourceStack> cs) {
-        if(currentMinecraftServer == cs.getSource().getServer()) {
+    private static Set<Identifier> templatePathsSuggestions(CommandContext<? extends SuggestionContext> cs) {
+        if(currentMinecraftServer == cs.getSource().server()) {
             return cachedSuggestion;
         }
 
-        ResourceManager resourceManager = cs.getSource().getLevel().getServer().getResourceManager();
+        ResourceManager resourceManager = cs.getSource().server().getResourceManager();
         Set<String> modidStrings = new HashSet<>();
         Set<Identifier> rlSet = resourceManager.listResources("structure", (filename) -> filename.toString().endsWith(".nbt"))
                 .keySet()
@@ -140,7 +140,7 @@ public class SpawnPiecesCommand {
                 .map(modid -> Identifier.fromNamespaceAndPath(modid, ""))
                 .collect(Collectors.toSet()));
 
-        currentMinecraftServer = cs.getSource().getServer();
+        currentMinecraftServer = cs.getSource().server();
         cachedSuggestion = rlSet;
         return rlSet;
     }

@@ -1,4 +1,4 @@
-## **(V.4.4.5 Changes) (26.3 Minecraft)**
+## **(V.4.4.5 Changes) (26.4 Minecraft)**
 
 ##### Major:
-Updated to 26.3
+Updated to 26.4

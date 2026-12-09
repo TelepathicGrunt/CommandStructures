@@ -1,9 +1,6 @@
 package com.telepathicgrunt.commandstructures.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
@@ -12,18 +9,23 @@ import com.telepathicgrunt.commandstructures.CommandStructuresMain;
 import com.telepathicgrunt.commandstructures.Utilities;
 import com.telepathicgrunt.commandstructures.mixin.SinglePoolElementAccessor;
 import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.LongArgument;
 import net.minecraft.commands.arguments.coordinates.Coordinates;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Climate;
@@ -64,40 +66,40 @@ public class StructureSpawnCommand {
         String randomSeed = "randomseed";
 
         LiteralCommandNode<CommandSourceStack> source = dispatcher.register(Commands.literal(commandString)
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
             .then(Commands.argument(locationArg, Vec3Argument.vec3())
             .then(Commands.argument(poolArg, IdentifierArgument.id())
-            .suggests((ctx, sb) -> SharedSuggestionProvider.suggestResource(startPoolSuggestions(ctx), sb))
+            .suggests(SuggestionProviders.serverOnly((_, ctx, sb) -> SuggestionContext.suggestResource(startPoolSuggestions(ctx), sb)))
             .executes(cs -> {
                 generateStructure(Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(poolArg, Identifier.class), 10, false, false, false, false, null, cs);
                 return 1;
             })
-            .then(Commands.argument(depthArg, IntegerArgumentType.integer())
+            .then(Commands.argument(depthArg, IntegerArgument.integer())
             .executes(cs -> {
                 generateStructure(Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(poolArg, Identifier.class), cs.getArgument(depthArg, Integer.class), false, false, false, false, null, cs);
                 return 1;
             })
-            .then(Commands.argument(heightmapArg, BoolArgumentType.bool())
+            .then(Commands.argument(heightmapArg, BooleanArgument.bool())
             .executes(cs -> {
                 generateStructure(Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(poolArg, Identifier.class), cs.getArgument(depthArg, Integer.class), cs.getArgument(heightmapArg, Boolean.class), false, false, false, null, cs);
                 return 1;
             })
-            .then(Commands.argument(legacyBoundsArg, BoolArgumentType.bool())
+            .then(Commands.argument(legacyBoundsArg, BooleanArgument.bool())
             .executes(cs -> {
                 generateStructure(Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(poolArg, Identifier.class), cs.getArgument(depthArg, Integer.class), cs.getArgument(heightmapArg, Boolean.class), cs.getArgument(legacyBoundsArg, Boolean.class), false, false, null, cs);
                 return 1;
             })
-            .then(Commands.argument(disableProcessors, BoolArgumentType.bool())
+            .then(Commands.argument(disableProcessors, BooleanArgument.bool())
             .executes(cs -> {
                 generateStructure(Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(poolArg, Identifier.class), cs.getArgument(depthArg, Integer.class), cs.getArgument(heightmapArg, Boolean.class), cs.getArgument(legacyBoundsArg, Boolean.class), cs.getArgument(disableProcessors, Boolean.class), false, null, cs);
                 return 1;
             })
-            .then(Commands.argument(sendChunkLightingPacket, BoolArgumentType.bool())
+            .then(Commands.argument(sendChunkLightingPacket, BooleanArgument.bool())
             .executes(cs -> {
                 generateStructure(Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(poolArg, Identifier.class), cs.getArgument(depthArg, Integer.class), cs.getArgument(heightmapArg, Boolean.class), cs.getArgument(legacyBoundsArg, Boolean.class), cs.getArgument(disableProcessors, Boolean.class), cs.getArgument(sendChunkLightingPacket, Boolean.class), null, cs);
                 return 1;
             })
-            .then(Commands.argument(randomSeed, LongArgumentType.longArg())
+            .then(Commands.argument(randomSeed, LongArgument.longArg())
             .executes(cs -> {
                 generateStructure(Vec3Argument.getCoordinates(cs, locationArg), cs.getArgument(poolArg, Identifier.class), cs.getArgument(depthArg, Integer.class), cs.getArgument(heightmapArg, Boolean.class), cs.getArgument(legacyBoundsArg, Boolean.class), cs.getArgument(disableProcessors, Boolean.class), cs.getArgument(sendChunkLightingPacket, Boolean.class), cs.getArgument(randomSeed, Long.class), cs);
                 return 1;
@@ -107,8 +109,8 @@ public class StructureSpawnCommand {
         dispatcher.register(Commands.literal(commandString).redirect(source));
     }
 
-    private static Set<Identifier> startPoolSuggestions(CommandContext<CommandSourceStack> cs) {
-        return cs.getSource().getLevel().registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL).keySet();
+    private static Set<Identifier> startPoolSuggestions(CommandContext<? extends SuggestionContext> cs) {
+        return cs.getSource().server().registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL).keySet();
     }
 
     private static void generateStructure(Coordinates coordinates, Identifier structureStartPoolRL, int depth, boolean heightmapSnap, boolean legacyBoundingBoxRule, boolean disableProcessors, boolean sendChunkLightingPacket, Long randomSeed, CommandContext<CommandSourceStack> cs) throws CommandSyntaxException {
